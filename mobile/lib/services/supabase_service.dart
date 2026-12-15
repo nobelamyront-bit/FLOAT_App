@@ -40,8 +40,12 @@ class CloudSupabaseService {
   }
 
   Future<Profile> upsertProfile(Profile profile) async {
+    final authenticatedUserId = _client.auth.currentSession?.user.id;
+    if (authenticatedUserId == null) {
+      throw Exception('Your session expired. Sign in again before creating a profile.');
+    }
     final payload = {
-      'id': profile.id,
+      'id': authenticatedUserId,
       'display_name': profile.displayName,
       'age': profile.age,
       'gender': profile.gender,
@@ -54,6 +58,9 @@ class CloudSupabaseService {
       'icebreaker_2': profile.icebreaker2,
       'icebreaker_3': profile.icebreaker3,
       'avatar_url': profile.avatarUrl,
+      'photo_urls': profile.photoUrls,
+      'verification_status': profile.verificationStatus,
+      'verification_photo_url': profile.verificationPhotoUrl,
     };
     final data = await _client
         .from('profiles')

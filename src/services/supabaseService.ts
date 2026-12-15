@@ -113,8 +113,14 @@ export const SupabaseService = {
 
   async upsertProfile(profile: Profile): Promise<Profile> {
     if (!supabase) throw new Error('Supabase not configured');
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    const authenticatedUserId = sessionData.session?.user.id;
+    if (!authenticatedUserId) {
+      throw new Error('Your session expired. Sign in again before creating a profile.');
+    }
     const payload = {
-      id: profile.id,
+      id: authenticatedUserId,
       display_name: profile.display_name,
       age: profile.age,
       gender: profile.gender,
