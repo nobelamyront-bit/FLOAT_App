@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, LogOut, Shield } from 'lucide-react';
+import { Eye, EyeOff, LogOut, Settings, Shield } from 'lucide-react';
 import { DataService } from '../../services/dataService';
 import { SupabaseService } from '../../services/supabaseService';
 import type { BackendMode, MonetizationSummary, Profile } from '../../types';
@@ -11,6 +11,7 @@ interface ProfileScreenProps {
   backendMode: BackendMode;
   monetization: MonetizationSummary;
   onEditProfile: () => void;
+  onOpenSettings: () => void;
   onOpenStore: () => void;
   onSignOut: () => void;
   onProfileMutated: () => void;
@@ -22,6 +23,7 @@ export function ProfileScreen({
   backendMode,
   monetization,
   onEditProfile,
+  onOpenSettings,
   onOpenStore,
   onSignOut,
   onProfileMutated,
@@ -103,6 +105,9 @@ export function ProfileScreen({
                 <h2 className="text-xl font-black text-white">
                   {currentUser.display_name}, {currentUser.age}
                 </h2>
+                {currentUser.verification_status === 'verified' && (
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-sky-500 text-[11px] font-black text-white" title="Photo verified">✓</span>
+                )}
                 {monetization.isFloatPlus && (
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-[#07090F] text-[10px] font-black uppercase tracking-wider">
                     FLOAT+ Member
@@ -133,6 +138,14 @@ export function ProfileScreen({
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
             <button
               type="button"
+              onClick={onOpenSettings}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-white transition"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>Settings</span>
+            </button>
+            <button
+              type="button"
               onClick={onEditProfile}
               className="px-4 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-white transition"
             >
@@ -151,6 +164,15 @@ export function ProfileScreen({
 
         <div className="pt-4 border-t border-white/[0.08] space-y-3">
           <p className="text-sm text-slate-300 leading-relaxed">{currentUser.bio}</p>
+          {(currentUser.photo_urls?.length || 0) > 0 && (
+            <div className="grid grid-cols-5 gap-2">
+              {(currentUser.photo_urls || [currentUser.avatar_url]).slice(0, 5).map((photo, index) => (
+                <button key={`${photo}-${index}`} type="button" className="aspect-[4/5] overflow-hidden rounded-xl border border-white/10 bg-slate-900" title="View photo">
+                  <img src={photo} alt={`${currentUser.display_name} photo ${index + 1}`} className="h-full w-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {tags.map((tag) => (
               <span

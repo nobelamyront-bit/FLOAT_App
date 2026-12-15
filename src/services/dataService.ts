@@ -435,6 +435,11 @@ export const DataService = {
     const me = db.profiles.find((p) => p.id === userId);
     const myTags = new Set([me?.icebreaker_1, me?.icebreaker_2, me?.icebreaker_3].filter(Boolean));
     const isWeeklyWildcardDay = dayNumber % 7 === 1;
+    const seenIds = new Set(
+      db.dailyPicks
+        .filter((pick) => pick.user_id === userId && pick.pick_date < dayNumber)
+        .map((pick) => pick.suggested_user_id)
+    );
 
     // Collect any active Super Floats targeting this user today
     const superFloatSenders = new Set<string>();
@@ -461,7 +466,8 @@ export const DataService = {
           cand,
           sharedCount,
           isSuperFloat: superFloatSenders.has(cand.id),
-          score: superFloatBonus + orientationBonus + sharedCount * 10 + proximityBonus + hash,
+          score: superFloatBonus + orientationBonus + sharedCount * 10 + proximityBonus + hash +
+            (seenIds.has(cand.id) ? 0 : 400),
         };
       })
       .sort((a, b) => b.score - a.score);

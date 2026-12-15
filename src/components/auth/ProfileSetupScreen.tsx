@@ -1,9 +1,8 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AlertCircle, Upload } from 'lucide-react';
 import { ICEBREAKER_OPTIONS } from '../../constants/options';
 import { SupabaseService } from '../../services/supabaseService';
 import type { BackendMode, Profile } from '../../types';
-import { getFallbackAvatar } from '../../utils/format';
 import { APP_BACKGROUND_STYLE, CARD_SURFACE_STYLE } from '../../utils/styles';
 
 interface ProfileSetupScreenProps {
@@ -30,6 +29,13 @@ export function ProfileSetupScreen({
     initialUser?.avatar_url ||
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80'
   );
+  const [photoUrls, setPhotoUrls] = useState<string[]>(
+    initialUser?.photo_urls?.slice(0, 5) || (initialUser?.avatar_url ? [initialUser.avatar_url] : [])
+  );
+  const [verificationStatus, setVerificationStatus] = useState<'unverified' | 'pending' | 'verified'>(
+    initialUser?.verification_status || 'unverified'
+  );
+  const [verificationPhotoUrl, setVerificationPhotoUrl] = useState(initialUser?.verification_photo_url || '');
   const [bio, setBio] = useState(initialUser?.bio || '');
   const [selectedTags, setSelectedTags] = useState<string[]>(
     [initialUser?.icebreaker_1, initialUser?.icebreaker_2, initialUser?.icebreaker_3].filter(
@@ -38,6 +44,15 @@ export function ProfileSetupScreen({
   );
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    return () => {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
 
   const trimmedBio = bio.trim();
   const bioLength = trimmedBio.length;
@@ -46,7 +61,12 @@ export function ProfileSetupScreen({
   const isBioValid = hasMinChars && !hasBannedPhrase;
   const isAgeValid = Number(age) >= 18 && Number(age) <= 99;
   const areTagsValid = selectedTags.length === 3;
-  const isFormValid = displayName.trim().length >= 2 && isAgeValid && isBioValid && areTagsValid;
+  const isFormValid =
+    displayName.trim().length >= 2 &&
+    isAgeValid &&
+    isBioValid &&
+    areTagsValid &&
+    photoUrls.length >= 1;
 
   const toggleTag = (tag: string) => {
     if (selectedTags.includes(tag)) {
@@ -56,19 +76,98 @@ export function ProfileSetupScreen({
     }
   };
 
+  const stopVerificationCamera = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setCameraOpen(false);
+  };
+
+  const openVerificationCamera = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      onToast?.('A front-facing camera is not available on this device.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play();
+        }
+      });
+    } catch {
+      onToast?.('Camera permission is required for photo verification.');
+    }
+  };
+
+  const captureVerificationSelfie = async () => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2) {
+      onToast?.('Camera is still starting. Try again.');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.translate(canvas.width, 0);
+    context.scale(-1, 1);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+    if (!blob) {
+      onToast?.('Could not capture your selfie.');
+      return;
+    }
+
+    const selfieUrl = URL.createObjectURL(blob);
+    setVerificationPhotoUrl(selfieUrl);
+    setVerificationStatus('pending');
+    stopVerificationCamera();
+
+    if (backendMode === 'cloud') {
+      setUploadingPhoto(true);
+      try {
+        const file = new File([blob], `verification_${Date.now()}.jpg`, { type: 'image/jpeg' });
+        const publicUrl = await SupabaseService.uploadAvatar(initialUser.id, file);
+        setVerificationPhotoUrl(publicUrl);
+        onToast?.('Verification selfie submitted for review.');
+      } catch (err) {
+        setVerificationStatus('unverified');
+        onToast?.((err as Error).message || 'Verification upload failed');
+      } finally {
+        setUploadingPhoto(false);
+      }
+    } else {
+      onToast?.('Selfie submitted for review.');
+    }
+  };
+
   const handlePhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (photoUrls.length >= 5) {
+      onToast?.('You can upload up to 5 photos.');
+      return;
+    }
     if (backendMode !== 'cloud') {
       const localUrl = URL.createObjectURL(file);
-      setAvatarUrl(localUrl);
+      setPhotoUrls((current) => [...current, localUrl].slice(0, 5));
+      setAvatarUrl((current) => current || localUrl);
+      if (!avatarUrl) setAvatarUrl(localUrl);
       return;
     }
     setUploadingPhoto(true);
     try {
       const publicUrl = await SupabaseService.uploadAvatar(initialUser.id, file);
-      setAvatarUrl(publicUrl);
-      onToast?.('Photo uploaded to Supabase Storage!');
+      setPhotoUrls((current) => [...current, publicUrl].slice(0, 5));
+      setAvatarUrl((current) => current || publicUrl);
+      onToast?.('Photo added!');
     } catch (err) {
       onToast?.((err as Error).message || 'Photo upload failed');
     } finally {
@@ -88,7 +187,10 @@ export function ProfileSetupScreen({
         gender,
         sexuality,
         city: city.trim(),
-        avatar_url: avatarUrl.trim(),
+        avatar_url: (photoUrls[0] || avatarUrl).trim(),
+        photo_urls: photoUrls.length > 0 ? photoUrls : [avatarUrl.trim()].filter(Boolean),
+        verification_status: verificationStatus,
+        verification_photo_url: verificationPhotoUrl || undefined,
         bio: trimmedBio,
         icebreaker_1: selectedTags[0],
         icebreaker_2: selectedTags[1],
@@ -134,31 +236,50 @@ export function ProfileSetupScreen({
           </div>
 
           {/* Photo upload + preview */}
-          <div className="flex items-center gap-4">
-            <img
-              src={avatarUrl}
-              alt="Profile preview"
-              onError={(e) => {
-                e.currentTarget.src = getFallbackAvatar(displayName || 'FLOAT', '200x200');
-              }}
-              className="w-16 h-16 rounded-2xl object-cover object-top bg-slate-800 border border-white/15 shrink-0"
-            />
-            <div className="flex-1 space-y-2">
-              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-white cursor-pointer transition">
-                <Upload className="w-3.5 h-3.5 text-amber-300" />
-                <span>{uploadingPhoto ? 'Uploading...' : 'Upload Profile Photo'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoUpload}
-                  className="hidden"
-                />
-              </label>
-              <p className="text-[11px] text-slate-400">
-                {backendMode === 'cloud'
-                  ? 'Stored securely in Supabase Storage (avatars bucket).'
-                  : 'Local preview mode.'}
-              </p>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-300">Profile Photos</p>
+                <p className="mt-1 text-[11px] text-slate-400">Add 1–5 clear, recent photos.</p>
+              </div>
+              <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs text-slate-300">{photoUrls.length}/5</span>
+            </div>
+            <div className="grid grid-cols-5 gap-2">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <div key={index} className="relative aspect-[4/5] overflow-hidden rounded-xl border border-white/10 bg-slate-900">
+                  {photoUrls[index] ? (
+                    <>
+                      <img src={photoUrls[index]} alt={`Profile photo ${index + 1}`} className="h-full w-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setPhotoUrls((current) => current.filter((_, i) => i !== index))}
+                        className="absolute right-1 top-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[10px] text-white"
+                        aria-label={`Remove photo ${index + 1}`}
+                      >
+                        ×
+                      </button>
+                    </>
+                  ) : (
+                    <label className="flex h-full cursor-pointer items-center justify-center text-slate-500 hover:text-amber-300">
+                      <Upload className="h-5 w-5" />
+                      <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                    </label>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+              <div>
+                <p className="text-xs font-bold text-white">Photo verification</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {verificationStatus === 'verified' ? 'Verified — blue check enabled' : verificationStatus === 'pending' ? 'Submitted — awaiting review' : 'Take a live selfie for identity review'}
+                </p>
+              </div>
+              {verificationStatus !== 'verified' && (
+                <button type="button" onClick={openVerificationCamera} disabled={uploadingPhoto} className="shrink-0 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">
+                  {verificationStatus === 'pending' ? 'Update selfie' : 'Verify'}
+                </button>
+              )}
             </div>
           </div>
 
@@ -320,6 +441,23 @@ export function ProfileSetupScreen({
           </button>
         </form>
       </div>
+      {cameraOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-4">
+          <div className="w-full max-w-md overflow-hidden rounded-[1.75rem] border border-white/15 bg-[#090D16] p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <p className="text-sm font-black text-white">Take verification selfie</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">Face the camera and ensure good lighting.</p>
+              </div>
+              <button type="button" onClick={stopVerificationCamera} className="rounded-full px-3 py-1 text-sm text-slate-300 hover:bg-white/10">Close</button>
+            </div>
+            <video ref={videoRef} muted playsInline className="aspect-[4/5] w-full -scale-x-100 rounded-2xl bg-slate-950 object-cover" />
+            <button type="button" onClick={captureVerificationSelfie} className="mt-4 w-full rounded-2xl bg-sky-500 px-4 py-3 text-sm font-black text-white">
+              Capture Selfie
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

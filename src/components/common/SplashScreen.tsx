@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FloatBrandLogo } from './FloatBrandLogo';
 
 interface SplashScreenProps {
@@ -7,26 +7,19 @@ interface SplashScreenProps {
 
 export function SplashScreen({ onComplete }: SplashScreenProps) {
   const [exiting, setExiting] = useState(false);
-  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const exitTimer = setTimeout(() => setExiting(true), 2100);
+    const exitTimer = setTimeout(() => setExiting(true), 2050);
     const doneTimer = setTimeout(() => onComplete(), 2550);
     return () => {
       clearTimeout(exitTimer);
       clearTimeout(doneTimer);
-      if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
     };
   }, [onComplete]);
 
   return (
     <div
-      onClick={() => {
-        if (exiting) return;
-        setExiting(true);
-        clickTimerRef.current = setTimeout(() => onComplete(), 250);
-      }}
-      className={`fixed inset-0 z-50 bg-[#030407] flex flex-col items-center justify-center px-6 cursor-pointer transition-opacity duration-500 ${
+      className={`fixed inset-0 z-50 bg-[#030407] flex flex-col items-center justify-center px-6 transition-opacity duration-500 ${
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{
@@ -47,9 +40,6 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         </div>
       </div>
 
-      <div className="absolute bottom-10 text-[10px] font-semibold tracking-[0.25em] text-slate-500 uppercase">
-        Tap anywhere to enter
-      </div>
     </div>
   );
 }

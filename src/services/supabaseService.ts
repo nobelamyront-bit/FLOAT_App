@@ -7,6 +7,7 @@ import type {
   MatchRecord,
   MonetizationSummary,
   Profile,
+  AppSettings,
   ReckoningItem,
   SubscriptionRecord,
 } from '../types';
@@ -77,6 +78,28 @@ export const SupabaseService = {
     return data as Profile | null;
   },
 
+  async getUserSettings(id: string): Promise<AppSettings | null> {
+    if (!supabase) return null;
+    const { data, error } = await supabase
+      .from('user_settings')
+      .select('*')
+      .eq('user_id', id)
+      .maybeSingle();
+    if (error) throw error;
+    return data as AppSettings | null;
+  },
+
+  async upsertUserSettings(id: string, settings: AppSettings): Promise<AppSettings> {
+    if (!supabase) throw new Error('Supabase not configured');
+    const { data, error } = await supabase
+      .from('user_settings')
+      .upsert({ user_id: id, ...settings, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+      .select('*')
+      .single();
+    if (error) throw error;
+    return data as AppSettings;
+  },
+
   async getProfilesMap(ids: string[]): Promise<Record<string, Profile>> {
     if (!supabase || ids.length === 0) return {};
     const unique = Array.from(new Set(ids));
@@ -104,6 +127,9 @@ export const SupabaseService = {
       icebreaker_2: profile.icebreaker_2,
       icebreaker_3: profile.icebreaker_3,
       avatar_url: profile.avatar_url,
+      photo_urls: profile.photo_urls ?? [profile.avatar_url].filter(Boolean),
+      verification_status: profile.verification_status ?? 'unverified',
+      verification_photo_url: profile.verification_photo_url ?? null,
     };
     const { data, error } = await supabase
       .from('profiles')

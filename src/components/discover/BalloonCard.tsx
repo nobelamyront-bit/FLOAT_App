@@ -155,12 +155,14 @@ export function BalloonCard({
                 {profile.display_name},{' '}
                 <span className="font-semibold text-white/95">{profile.age}</span>
               </h2>
+              {profile.verification_status === 'verified' && (
               <span
                 className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-500 text-white text-[11px] font-black shadow"
                 title="Verified Member"
               >
                 ✓
               </span>
+              )}
             </div>
 
             <span className="text-[11px] font-semibold tracking-wider text-slate-400">

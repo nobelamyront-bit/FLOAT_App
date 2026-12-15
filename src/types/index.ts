@@ -15,6 +15,9 @@ export interface Profile {
   icebreaker_2: string;
   icebreaker_3: string;
   avatar_url: string;
+  photo_urls?: string[];
+  verification_status?: 'unverified' | 'pending' | 'verified';
+  verification_photo_url?: string;
   popped_count: number;
   is_ghost: boolean;
   created_at?: string;
@@ -124,6 +127,16 @@ export interface SimState {
   dayNumber: number;
   isReckoningTime: boolean;
   isEarlyBirdHour: boolean;
+}
+
+export interface AppSettings {
+  min_age: number;
+  max_age: number;
+  max_distance_km: number;
+  strict_orientation: boolean;
+  sound_enabled: boolean;
+  haptics_enabled: boolean;
+  reckoning_reminders: boolean;
 }
 
 export interface FloatDatabase {

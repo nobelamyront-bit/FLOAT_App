@@ -23,6 +23,10 @@ create table if not exists public.profiles (
   icebreaker_2 text not null,
   icebreaker_3 text not null,
   avatar_url text not null,
+  photo_urls jsonb not null default '[]'::jsonb,
+  verification_status text not null default 'unverified'
+    check (verification_status in ('unverified', 'pending', 'verified')),
+  verification_photo_url text,
   popped_count integer not null default 0 check (popped_count >= 0),
   is_ghost boolean not null default false,
   created_at timestamptz not null default now(),

@@ -9,6 +9,7 @@ import { FloatBrandLogo } from './components/common/FloatBrandLogo';
 import { SplashScreen } from './components/common/SplashScreen';
 import { TodayPopScreen } from './components/discover/TodayPopScreen';
 import { ProfileScreen } from './components/profile/ProfileScreen';
+import { AppSettingsScreen } from './components/profile/AppSettingsScreen';
 import { ReckoningScreen } from './components/reckoning/ReckoningScreen';
 import { PerksAndStoreScreen } from './components/store/PerksAndStoreScreen';
 import { isSandboxEnabled, supabase } from './lib/supabase';
@@ -53,6 +54,7 @@ function AppShellContent() {
   );
   const [pendingUser, setPendingUser] = useState<Profile | null>(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [isViewingSettings, setIsViewingSettings] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('discover');
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [simState, setSimState] = useState(() => DataService.getSimState());
@@ -195,13 +197,6 @@ function AppShellContent() {
     if (user) showToast(`Signed in as ${user.display_name} (Sandbox)`);
   };
 
-  const handleStartNewSandboxProfile = (name: string) => {
-    setBackendMode('sandbox');
-    const draft = AuthService.createNewAccountSession(name);
-    setPendingUser(draft);
-    setIsEditingProfile(true);
-  };
-
   const handleSaveProfile = async (completedProfile: Profile) => {
     if (backendMode === 'cloud') {
       try {
@@ -323,7 +318,16 @@ function AppShellContent() {
 
   let activeScreen: React.ReactNode = null;
 
-  if (isEditingProfile && (pendingUser || currentUser)) {
+  if (isViewingSettings && currentUser) {
+    activeScreen = (
+      <AppSettingsScreen
+        userId={currentUser.id}
+        backendMode={backendMode}
+        onClose={() => setIsViewingSettings(false)}
+        onToast={showToast}
+      />
+    );
+  } else if (isEditingProfile && (pendingUser || currentUser)) {
     const targetUser = (pendingUser || currentUser) as Profile;
     activeScreen = (
       <ProfileSetupScreen
@@ -344,8 +348,6 @@ function AppShellContent() {
   } else if (!currentUser) {
     activeScreen = (
       <LoginScreen
-        onSelectSandboxUser={handleSelectSandboxUser}
-        onStartNewSandboxProfile={handleStartNewSandboxProfile}
         onCloudAuthenticated={syncCloudSession}
         onToast={showToast}
       />
@@ -464,6 +466,7 @@ function AppShellContent() {
             backendMode={backendMode}
             monetization={monetization}
             onEditProfile={() => setIsEditingProfile(true)}
+            onOpenSettings={() => setIsViewingSettings(true)}
             onOpenStore={() => setActiveTab('explore')}
             onSignOut={handleSignOut}
             onProfileMutated={refreshStoreView}

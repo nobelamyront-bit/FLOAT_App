@@ -59,7 +59,16 @@ Each question should present a relatable dating/couple scenario (weekend plans, 
 
     const apiUrl =
       proxyUrl ||
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+
+    const readQuestionArray = (text: string): Array<{ scenario: string; options: string[] }> => {
+      const cleaned = text
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '');
+      const parsed = JSON.parse(cleaned);
+      return Array.isArray(parsed) ? parsed : parsed?.questions;
+    };
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -67,20 +76,26 @@ Each question should present a relatable dating/couple scenario (weekend plans, 
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(12_000),
         });
         if (!res.ok) throw new Error('Gemini API unavailable');
         const result = await res.json();
         const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (rawText) {
-          const parsed = JSON.parse(rawText);
+          const parsed = readQuestionArray(rawText);
           if (Array.isArray(parsed) && parsed.length >= 3) {
-            return parsed.slice(0, 3).map((q: { scenario: string; options?: string[] }, idx: number) => ({
+            const valid = parsed.slice(0, 3).every(
+              (q) =>
+                typeof q?.scenario === 'string' &&
+                q.scenario.trim().length > 0 &&
+                Array.isArray(q?.options) &&
+                q.options.filter((option) => typeof option === 'string' && option.trim()).length >= 3
+            );
+            if (!valid) throw new Error('Incomplete AI scenario response');
+            return parsed.slice(0, 3).map((q: { scenario: string; options: string[] }, idx: number) => ({
               id: `ai_q_${Date.now()}_${idx}`,
-              scenario: q.scenario,
-              options:
-                Array.isArray(q.options) && q.options.length >= 3
-                  ? q.options.slice(0, 3)
-                  : FALLBACK_COMPATIBILITY_SCENARIOS[idx].options,
+              scenario: q.scenario.trim(),
+              options: q.options.slice(0, 3).map((option) => option.trim()),
             }));
           }
         }

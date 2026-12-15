@@ -9,7 +9,7 @@ const supabaseKey =
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 
 export const isSandboxEnabled =
-  Boolean(import.meta.env?.DEV) || import.meta.env?.VITE_ENABLE_SANDBOX === 'true';
+  import.meta.env?.VITE_ENABLE_SANDBOX === 'true';
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseKey, {
