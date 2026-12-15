@@ -62,12 +62,31 @@ class CloudSupabaseService {
       'verification_status': profile.verificationStatus,
       'verification_photo_url': profile.verificationPhotoUrl,
     };
-    final data = await _client
-        .from('profiles')
-        .upsert(payload, onConflict: 'id')
-        .select()
-        .single();
-    return Profile.fromJson(data);
+    try {
+      final data = await _client
+          .from('profiles')
+          .upsert(payload, onConflict: 'id')
+          .select()
+          .single();
+      return Profile.fromJson(data);
+    } catch (error) {
+      final message = error.toString();
+      final isMissingPhotoSchema = message.contains('photo_urls') ||
+          message.contains('verification_status') ||
+          message.contains('verification_photo_url');
+      if (!isMissingPhotoSchema) rethrow;
+
+      final legacyPayload = Map<String, dynamic>.from(payload)
+        ..remove('photo_urls')
+        ..remove('verification_status')
+        ..remove('verification_photo_url');
+      final data = await _client
+          .from('profiles')
+          .upsert(legacyPayload, onConflict: 'id')
+          .select()
+          .single();
+      return Profile.fromJson(data);
+    }
   }
 
   Future<String> uploadAvatarBytes(String userId, Uint8List bytes, String ext) async {

@@ -13,5 +13,7 @@ begin
     alter table public.profiles
       add constraint profiles_verification_status_check
       check (verification_status in ('unverified', 'pending', 'verified'));
-  end;
+  end if;
 end $$;
+
+notify pgrst, 'reload schema';

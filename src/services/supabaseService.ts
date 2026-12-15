@@ -137,13 +137,30 @@ export const SupabaseService = {
       verification_status: profile.verification_status ?? 'unverified',
       verification_photo_url: profile.verification_photo_url ?? null,
     };
-    const { data, error } = await supabase
+    let result = await supabase
       .from('profiles')
       .upsert(payload, { onConflict: 'id' })
       .select()
       .single();
-    if (error) throw error;
-    return data as Profile;
+
+    if (result.error) {
+      const message = `${result.error.message || ''} ${result.error.details || ''}`;
+      const isMissingPhotoSchema =
+        message.includes('photo_urls') ||
+        message.includes('verification_status') ||
+        message.includes('verification_photo_url');
+      if (isMissingPhotoSchema) {
+        const { photo_urls: _photoUrls, verification_status: _status, verification_photo_url: _verificationPhoto, ...legacyPayload } =
+          payload;
+        result = await supabase
+          .from('profiles')
+          .upsert(legacyPayload, { onConflict: 'id' })
+          .select()
+          .single();
+      }
+    }
+    if (result.error) throw result.error;
+    return result.data as Profile;
   },
 
   async uploadAvatar(userId: string, file: File): Promise<string> {
